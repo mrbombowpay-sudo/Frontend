@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="da">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Villads Cutz</title>
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f5f5f5;
+            color: #222;
+        }
+        
+        header {
+            background: #000;
+            color: #fff;
+            padding: 22px;
+            text-align: center;
+            font-size: 28px;
+        }
+        
+        .hero {
+            text-align: center;
+            padding: 60px 20px;
+            background: #222;
+            color: #fff;
+        }
+        
+        .hero h1 {
+            margin: 0 0 8px;
+            font-size: 36px;
+        }
+        
+        .container {
+            max-width: 1000px;
+            margin: 30px auto;
+            padding: 20px;
+        }
+        
+        .card {
+            background: #fff;
+            padding: 20px;
+            border-radius: 10px;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.06);
+        }
+        
+        .times {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 16px;
+        }
+        
+        .slot {
+            padding: 10px 14px;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 1px solid #ddd;
+            min-width: 100px;
+            text-align: center;
+        }
+        
+        .available {
+            background: #e7ffe7;
+            border-color: #a7e2a7;
+        }
+        
+        .booked {
+            background: #ffe7e7;
+            border-color: #f2a7a7;
+            opacity: 0.9;
+            cursor: not-allowed;
+        }
+        
+        .actions {
+            margin-top: 18px;
+        }
+        
+        input,
+        button {
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid #ccc;
+        }
+        
+        button {
+            background: #000;
+            color: #fff;
+            border: none;
+            cursor: pointer;
+        }
+        
+        .small {
+            font-size: 14px;
+            color: #666;
+        }
+    </style>
+</head>
+
+<body>
+    <header>Villads Cutz</header>
+
+    <div class="hero">
+        <h1>Friske Fades & Clean Cuts</h1>
+        <p class="small">Book en tid online — nemt og hurtigt</p>
+    </div>
+
+    <div class="container">
+        <div class="card">
+            <h2>Book en tid</h2>
+            <label for="date">Vælg dato:</label>
+            <input id="date" type="date" />
+            <div class="actions small">Vælg en dato for at se tider. Grøn = ledig, rød = booket.</div>
+
+            <div id="times" class="times"></div>
+
+            <div id="form" style="display:none; margin-top:14px;">
+                <h3>Bekræft booking</h3>
+                <input id="name" placeholder="Dit navn" /><br/><br/>
+                <input id="phone" placeholder="Telefon (valgfri)" /><br/><br/>
+                <input id="note" placeholder="Noter (valgfri)" /><br/><br/>
+                <button id="bookBtn">Book nu</button>
+                <div id="msg" style="margin-top:10px;"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API = "https://backend-2-i14h.onrender.com";
+
+        const dateInput = document.getElementById('date');
+        const timesDiv = document.getElementById('times');
+        const formDiv = document.getElementById('form');
+        const nameInput = document.getElementById('name');
+        const phoneInput = document.getElementById('phone');
+        const noteInput = document.getElementById('note');
+        const msg = document.getElementById('msg');
+        let selected = null;
+
+        dateInput.addEventListener('change', loadTimes);
+
+        async function loadTimes() {
+            timesDiv.innerHTML = '';
+            formDiv.style.display = 'none';
+            msg.textContent = '';
+            selected = null;
+            const date = dateInput.value;
+            if (!date) return;
+
+            const res = await fetch(`${API}/api/times?date=${encodeURIComponent(date)}`);
+            if (!res.ok) {
+                timesDiv.textContent = 'Fejl ved hentning af tider';
+                return;
+            }
+            const arr = await res.json();
+
+            if (arr.length === 0) {
+                timesDiv.innerHTML = '<div class="small">Ingen tider for denne dato. Admin skal tilføje tider.</div>';
+                return;
+            }
+
+            arr.forEach(s => {
+                const el = document.createElement('div');
+                el.className = 'slot ' + (s.booked ? 'booked' : 'available');
+                el.textContent = s.time + (s.booked ? ' — BOOKET' : '');
+                if (!s.booked) {
+                    el.addEventListener('click', () => {
+                        selected = {
+                            date,
+                            time: s.time
+                        };
+                        formDiv.style.display = 'block';
+                        msg.textContent = '';
+                    });
+                }
+                timesDiv.appendChild(el);
+            });
+        }
+
+        document.getElementById('bookBtn').addEventListener('click', async() => {
+            if (!selected) {
+                msg.style.color = 'red';
+                msg.textContent = 'Vælg en tid først';
+                return;
+            }
+            const name = nameInput.value.trim();
+            if (!name) {
+                msg.style.color = 'red';
+                msg.textContent = 'Skriv dit navn';
+                return;
+            }
+
+            const payload = {
+                date: selected.date,
+                time: selected.time,
+                name,
+                phone: phoneInput.value.trim(),
+                note: noteInput.value.trim()
+            };
+
+            const res = await fetch(`${API}/api/book`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json();
+            if (res.ok) {
+                msg.style.color = 'green';
+                msg.textContent = data.message || 'Booking bekræftet';
+                loadTimes();
+                formDiv.style.display = 'none';
+                nameInput.value = '';
+                phoneInput.value = '';
+                noteInput.value = '';
+            } else {
+                msg.style.color = 'red';
+                msg.textContent = data.error || 'Noget gik galt';
+                loadTimes();
+            }
+        });
+    </script>
+</body>
+
+</html>
